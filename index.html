@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Hannah Bohnen — with Spiral BG</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    /* --- 공통 커서 (원본 유지) --- */
+    body{
+      font-family: Arial, sans-serif;
+      background:#fff;
+      color:#000;
+      line-height:1.6;
+      cursor:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><defs><filter id="shadow"><feDropShadow dx="1" dy="1" stdDeviation="1" flood-opacity="0.3"/></filter></defs><g filter="url(%23shadow)"><ellipse cx="20" cy="28" rx="12" ry="3" fill="rgba(0,0,0,0.2)"/><rect x="8" y="15" width="24" height="12" rx="6" fill="white" stroke="black" stroke-width="0.5"/><path d="M 8 21 L 14 21 L 16 18 L 24 18 L 26 21 L 32 21" fill="none" stroke="black" stroke-width="1"/><rect x="14" y="10" width="12" height="6" rx="1" fill="gray"/><circle cx="12" cy="27" r="3" fill="black"/><circle cx="28" cy="27" r="3" fill="black"/><text x="18" y="24" font-size="4" fill="gray">Uber</text></g></svg>'), auto;
+    }
+
+    /* --- 배경 캔버스 (뒤쪽) --- */
+    #bg-canvas{
+      position:fixed;
+      inset:0;
+      z-index:-1;
+      display:block;
+      background:#fff;
+      pointer-events:none; /* 뒤 배경이라 이벤트 막음 */
+    }
+
+    /* --- 헤더/내비/갤러리 (원본) --- */
+    .header{
+      position:fixed;top:0;left:0;z-index:1000;
+      padding:30px 40px;background:rgba(255,255,255,0.95)
+    }
+    .header h1{font-size:32px;font-weight:normal;margin-bottom:5px}
+    .header .contact{font-size:14px;line-height:1.8}
+    .header a{color:#000;text-decoration:none}
+    .header a:hover{text-decoration:underline}
+
+    nav{
+      position:fixed;top:30px;right:40px;z-index:1000;
+      background:rgba(255,255,255,0.95);padding:10px
+    }
+    nav ul{list-style:none;display:flex;gap:30px}
+    nav a{color:#000;text-decoration:none;font-size:16px;transition:opacity .3s}
+    nav a:hover{opacity:.6}
+
+    .gallery{
+      margin-top:180px;padding:0 40px 80px;
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));
+      gap:60px;max-width:1600px;margin-left:auto;margin-right:auto;
+    }
+    .artwork{position:relative;transition:transform .3s}
+    .artwork-container{position:relative;overflow:hidden}
+    .artwork img{width:100%;height:auto;display:block;transition:transform .5s ease}
+    .artwork.fallen img{transform:rotate(90deg) translateX(20%);transform-origin:bottom left}
+    .artwork-info{
+      position:absolute;left:0;right:0;bottom:0;
+      background:rgba(255,255,255,0.95);padding:15px;font-size:14px;line-height:1.8;
+      opacity:0;transform:translateY(20px);transition:opacity .3s, transform .3s;pointer-events:none
+    }
+    .artwork.clicked .artwork-info{opacity:1;transform:translateY(0)}
+    .artwork-title{font-style:italic;margin-bottom:3px}
+
+    .modal{
+      display:none;position:fixed;inset:0;z-index:2000;
+      background:rgba(255,255,255,0.98);justify-content:center;align-items:center;padding:40px
+    }
+    .modal.active{display:flex}
+    .modal-content{max-width:90%;max-height:90vh;position:relative}
+    .modal-content img{max-width:100%;max-height:80vh;display:block}
+    .modal-info{margin-top:20px;font-size:16px;text-align:center}
+    .close-modal{
+      position:absolute;top:20px;right:20px;font-size:40px;
+      color:#000;background:none;border:none;z-index:2001;
+      cursor:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><defs><filter id="shadow"><feDropShadow dx="1" dy="1" stdDeviation="1" flood-opacity="0.3"/></filter></defs><g filter="url(%23shadow)"><ellipse cx="20" cy="28" rx="12" ry="3" fill="rgba(0,0,0,0.2)"/><rect x="8" y="15" width="24" height="12" rx="6" fill="white" stroke="black" stroke-width="0.5"/><path d="M 8 21 L 14 21 L 16 18 L 24 18 L 26 21 L 32 21" fill="none" stroke="black" stroke-width="1"/><rect x="14" y="10" width="12" height="6" rx="1" fill="gray"/><circle cx="12" cy="27" r="3" fill="black"/><circle cx="28" cy="27" r="3" fill="black"/><text x="18" y="24" font-size="4" fill="gray">Uber</text></g></svg>'), auto;
+    }
+    .close-modal:hover{opacity:.6}
+
+    @media (max-width:768px){
+      .header{padding:20px}
+      .header h1{font-size:24px}
+      nav{top:auto;bottom:0;right:0;left:0;padding:20px;background:#fff;border-top:1px solid #eee}
+      nav ul{justify-content:space-around;gap:15px}
+      .gallery{grid-template-columns:1fr;gap:40px;margin-top:140px;padding:0 20px 100px}
+    }
+
+    /* 모션 줄이기 환경: 애니메이션 자동 정지 */
+    @media (prefers-reduced-motion: reduce) {
+      .no-motion { display:block }
+    }
+  </style>
+</head>
+<body>
+  <!-- 뒤 배경 나선형 캔버스 -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- 헤더/내비/갤러리 = 원본 유지 -->
+  <header class="header">
+    <h1>Hannah Bohnen</h1>
+    <div class="contact">
+      <a href="mailto:mail@hannahbohnen.de">mail@hannahbohnen.de</a><br>
+      +49(0)1717479125
+    </div>
+  </header>
+
+  <nav>
+    <ul>
+      <li><a href="#works">Works</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
+
+  <main class="gallery" id="works">
+    <div class="artwork" data-index="0">
+      <div class="artwork-container" onclick="openModal(0)">
+        <img src="https://images.unsplash.com/photo-1561214115-f2f134cc4912?w=800" alt="Sculpture work">
+        <div class="artwork-info">
+          <div class="artwork-title">III, 2019</div>
+          <div>Glas, 130×90×10cm</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="artwork" data-index="1">
+      <div class="artwork-container" onclick="openModal(1)">
+        <img src="https://images.unsplash.com/photo-1578926375605-eaf7559b1e80?w=800" alt="Installation">
+        <div class="artwork-info">
+          <div class="artwork-title">Circular Forms, 2020</div>
+          <div>Steel, Various dimensions</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="artwork" data-index="2">
+      <div class="artwork-container" onclick="openModal(2)">
+        <img src="https://images.unsplash.com/photo-1536924430914-91f9e2041b83?w=800" alt="Artwork">
+        <div class="artwork-info">
+          <div class="artwork-title">Untitled, 2021</div>
+          <div>Mixed media, 200×150cm</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="artwork" data-index="3">
+      <div class="artwork-container" onclick="openModal(3)">
+        <img src="https://images.unsplash.com/photo-1547826039-bfc35e0f1ea8?w=800" alt="Gallery view">
+        <div class="artwork-info">
+          <div class="artwork-title">Exhibition view, 2022</div>
+          <div>Installation, Various materials</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="artwork" data-index="4">
+      <div class="artwork-container" onclick="openModal(4)">
+        <img src="https://images.unsplash.com/photo-1544967082-d9d25d867eeb?w=800" alt="Sculpture detail">
+        <div class="artwork-info">
+          <div class="artwork-title">Twist, 2021</div>
+          <div>Gips, Schaumstoff, 500×80×110cm</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="artwork" data-index="5">
+      <div class="artwork-container" onclick="openModal(5)">
+        <img src="https://images.unsplash.com/photo-1577083552431-6e5fd01988ec?w=800" alt="Contemporary art">
+        <div class="artwork-info">
+          <div class="artwork-title">Series IV, 2023</div>
+          <div>Ceramic, Glass, 45×45×30cm</div>
+          <div>(Foto: Edward Greiner)</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 모달 -->
+  <div class="modal" id="modal" onclick="closeModal(event)">
+    <button class="close-modal" onclick="closeModal(event)" aria-label="닫기">&times;</button>
+    <div class="modal-content" onclick="event.stopPropagation()">
+      <img id="modal-image" src="" alt="">
+      <div class="modal-info" id="modal-info"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ===== 작품 메타 ===== */
+    const artworks = [
+      { img:'https://images.unsplash.com/photo-1561214115-f2f134cc4912?w=1200', title:'III, 2019', details:'Glas, 130×90×10cm<br>(Foto: Edward Greiner)'},
+      { img:'https://images.unsplash.com/photo-1578926375605-eaf7559b1e80?w=1200', title:'Circular Forms, 2020', details:'Steel, Various dimensions<br>(Foto: Edward Greiner)'},
+      { img:'https://images.unsplash.com/photo-1536924430914-91f9e2041b83?w=1200', title:'Untitled, 2021', details:'Mixed media, 200×150cm<br>(Foto: Edward Greiner)'},
+      { img:'https://images.unsplash.com/photo-1547826039-bfc35e0f1ea8?w=1200', title:'Exhibition view, 2022', details:'Installation, Various materials<br>(Foto: Edward Greiner)'},
+      { img:'https://images.unsplash.com/photo-1544967082-d9d25d867eeb?w=1200', title:'Twist, 2021', details:'Gips, Schaumstoff, 500×80×110cm<br>(Foto: Edward Greiner)'},
+      { img:'https://images.unsplash.com/photo-1577083552431-6e5fd01988ec?w=1200', title:'Series IV, 2023', details:'Ceramic, Glass, 45×45×30cm<br>(Foto: Edward Greiner)'}
+    ];
+
+    /* ===== 갤러리 클릭/더블클릭 (원본 로직 유지) ===== */
+    document.querySelectorAll('.artwork').forEach((artwork)=>{
+      let clickTimer=null, clickCount=0;
+      artwork.addEventListener('click', function(){
+        clickCount++;
+        if(clickCount===1){
+          clickTimer=setTimeout(()=>{
+            this.classList.toggle('clicked');
+            clickCount=0;
+          },300);
+        }else if(clickCount===2){
+          clearTimeout(clickTimer);
+          this.classList.toggle('fallen');
+          clickCount=0;
+        }
+      });
+    });
+
+    function openModal(index){
+      const modal=document.getElementById('modal');
+      const modalImage=document.getElementById('modal-image');
+      const modalInfo=document.getElementById('modal-info');
+      modalImage.src=artworks[index].img;
+      modalInfo.innerHTML = `<strong>${artworks[index].title}</strong><br>${artworks[index].details}`;
+      modal.classList.add('active');
+      pauseSpiral(); // 모달 열리면 애니메이션 일시정지
+    }
+
+    function closeModal(event){
+      if(event.target.id==='modal' || event.target.classList.contains('close-modal') || event.target.closest('.close-modal')){
+        document.getElementById('modal').classList.remove('active');
+        resumeSpiral(); // 모달 닫히면 재개
+      }
+    }
+
+    document.addEventListener('keydown',(e)=>{
+      if(e.key==='Escape'){
+        document.getElementById('modal').classList.remove('active');
+        resumeSpiral();
+      }
+    });
+
+    /* ===== 뒤 배경: 나선형 데이터 시각화 (경량/반응형) ===== */
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d', { alpha: false }); // 불투명 배경 → 조금 더 빠름
+    let W=0,H=0, DPR=1;
+    let animating=true, rotation=0, dataPoints=[];
+    let rafId=null;
+
+    // 모션 줄이기 환경이면 꺼두기
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduceMotion) animating=false;
+
+    function resize(){
+      DPR = Math.min(window.devicePixelRatio || 1, 2); // 과도한 스케일 방지
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      canvas.style.width = W+'px';
+      canvas.style.height = H+'px';
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      draw(); // 즉시 1프레임 갱신
+    }
+
+    // 데이터 생성 (모바일일수록 점 수 줄이기)
+    function generateData(){
+      const isMobile = W < 768;
+      const count = isMobile ? 120 : 220;
+      dataPoints = Array.from({length: count}, (_,i)=>({
+        value: Math.random()*10000|0,
+        label: String(Math.random()*10000|0),
+        angle: (i/count)*Math.PI*8,   // 4회전
+        radius: 50 + (i/count)*Math.min(W,H)*0.35
+      }));
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      const cx=W/2, cy=H/2;
+
+      // 나선 경로 (연산량 줄이기 위해 분해능 축소)
+      ctx.strokeStyle='#eaeaea';
+      ctx.lineWidth=1;
+      ctx.beginPath();
+      const steps = 600; // 원본 1000→600으로 경량화
+      for(let i=0;i<=steps;i++){
+        const t=i/steps;
+        const angle=t*Math.PI*8 + rotation*0.001;
+        const radius=50 + t*Math.min(W,H)*0.35;
+        const x=cx + Math.cos(angle)*radius;
+        const y=cy + Math.sin(angle)*radius;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+
+      // 포인트
+      dataPoints.forEach((p,idx)=>{
+        const angle=p.angle + rotation*0.001;
+        const x=cx + Math.cos(angle)*p.radius;
+        const y=cy + Math.sin(angle)*p.radius;
+
+        ctx.fillStyle='#000';
+        ctx.beginPath();
+        ctx.arc(x,y,6,0,Math.PI*2);
+        ctx.fill();
+
+        // 내부 라벨 (가독 위해 숫자 3~4자리)
+        ctx.fillStyle='#fff';
+        ctx.font='9px Arial';
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        ctx.fillText(p.label.slice(0,4), x, y);
+
+        // 일부 외부 라벨
+        if(idx%10===0){
+          ctx.fillStyle='#666';
+          ctx.font='11px Arial';
+          const lx=x + Math.cos(angle)*20;
+          const ly=y + Math.sin(angle)*20;
+          ctx.fillText(p.label.slice(0,4), lx, ly);
+        }
+      });
+
+      // 중심점
+      ctx.fillStyle='#000';
+      ctx.beginPath();
+      ctx.arc(cx,cy,4,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    function loop(){
+      if(animating) rotation += 0.5;
+      draw();
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function pauseSpiral(){
+      animating=false;
+    }
+    function resumeSpiral(){
+      if(reduceMotion) return; // 사용자 환경 존중
+      animating=true;
+    }
+
+    // 탭 비가시 시 일시정지
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){ pauseSpiral(); }
+      else { resumeSpiral(); }
+    });
+
+    // 마우스 위치에 따라 회전 속도 가감 (뒤 배경이므로 은은하게만)
+    window.addEventListener('mousemove',(e)=>{
+      if(!animating) return;
+      const dx = e.clientX - W/2;
+      rotation += dx * 0.00008;
+    }, { passive:true });
+
+    // 초기화
+    window.addEventListener('resize', ()=>{
+      resize();
+      generateData();
+    });
+    resize();
+    generateData();
+    loop();
+  </script>
+</body>
+</html>
+
+<main class="gallery" id="works">
+    <div class="artwork" data-index="0">
+      <div class="artwork-container" onclick="openModal(0)">
+        <img src="assets/desert_bus_stop.jpg" alt="Desert bus stop and man in keffiyeh">
+        <div class="artwork-info">
+          <div class="artwork-title">Desert Bus Stop, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  
+    <div class="artwork" data-index="1">
+      <div class="artwork-container" onclick="openModal(1)">
+        <img src="assets/lab_scientist.jpg" alt="Scientist in blue-lit lab">
+        <div class="artwork-info">
+          <div class="artwork-title">Lab Portrait, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  
+    <div class="artwork" data-index="2">
+      <div class="artwork-container" onclick="openModal(2)">
+        <img src="assets/cemetery_woman.jpg" alt="Woman at cemetery at golden hour">
+        <div class="artwork-info">
+          <div class="artwork-title">Dusk Memory, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  
+    <div class="artwork" data-index="3">
+      <div class="artwork-container" onclick="openModal(3)">
+        <img src="assets/courthouse_man.jpg" alt="Man at courthouse steps">
+        <div class="artwork-info">
+          <div class="artwork-title">Civic Steps, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  
+    <div class="artwork" data-index="4">
+      <div class="artwork-container" onclick="openModal(4)">
+        <img src="assets/street_drummer.jpg" alt="Street drummer at twilight">
+        <div class="artwork-info">
+          <div class="artwork-title">Twilight Rhythm, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  
+    <div class="artwork" data-index="5">
+      <div class="artwork-container" onclick="openModal(5)">
+        <img src="assets/neon_man.jpg" alt="Man under neon lights">
+        <div class="artwork-info">
+          <div class="artwork-title">Neon Gaze, 2024</div>
+          <div>Photograph, 16:9</div>
+          <div>(Courtesy of Artist)</div>
+        </div>
+      </div>
+    </div>
+  </main>
+  
